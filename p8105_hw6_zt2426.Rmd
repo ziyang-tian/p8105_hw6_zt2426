@@ -101,5 +101,82 @@ ggplot(
 In Baltimore, the adjusted odds ratio for male versus female victims is 0.426 (95% CI: 0.324–0.558), after controlling for victim age and race. This indicates lower odds of a homicide being solved for male victims. Most cities also have estimated odds ratios below 1, although several confidence intervals include 1. The estimates and the widths of their confidence intervals vary across cities.
 
 # Problem 2
+```{r weather-data}
+data("weather_df", package = "p8105.datasets")
+
+weather <- weather_df %>%
+  filter(name == "CentralPark_NY") %>%
+  select(tmax, tmin, prcp) %>%
+  drop_na()
+```
+
+```{r weather-bootstrap}
+set.seed(123)
+
+bootstrap_results <- map_dfr(1:5000, function(i) {
+  fit <- lm(
+    tmax ~ tmin + prcp,
+    data = slice_sample(weather, prop = 1, replace = TRUE)
+  )
+  
+  beta <- broom::tidy(fit)
+  
+  tibble(
+    r_squared = broom::glance(fit)$r.squared,
+    beta_ratio = beta$estimate[beta$term == "tmin"] /
+      beta$estimate[beta$term == "prcp"]
+  )
+})
+```
+
+```{r bootstrap-ci}
+boot_long <- bootstrap_results %>%
+  pivot_longer(
+    everything(),
+    names_to = "statistic",
+    values_to = "estimate"
+  )
+
+boot_ci <- boot_long %>%
+  group_by(statistic) %>%
+  summarise(
+    lower = quantile(estimate, 0.025),
+    upper = quantile(estimate, 0.975),
+    .groups = "drop"
+  )
+
+knitr::kable(boot_ci, digits = 3)
+```
+
+```{r bootstrap-r-squared-plot}
+ggplot(bootstrap_results, aes(x = r_squared)) +
+  geom_histogram(bins = 40, fill = "#2C7FB8", color = "white") +
+  labs(
+    title = "Bootstrap distribution of R-squared",
+    x = "R-squared",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+```{r bootstrap-ratio-plot}
+ggplot(bootstrap_results, aes(x = beta_ratio)) +
+  geom_histogram(bins = 50, fill = "#D95F0E", color = "white") +
+  scale_x_continuous(
+    trans = scales::pseudo_log_trans(sigma = 100),
+    breaks = c(-100000, -1000, 0, 1000, 100000, 10000000),
+    labels = scales::label_number(big.mark = ",", accuracy = 1)
+  ) +
+  labs(
+    title = "Bootstrap distribution of the coefficient ratio",
+    x = "Coefficient ratio (pseudo-log scale)",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+The bootstrap R-squared estimates are concentrated around 0.91 and are slightly left-skewed. The 95% percentile confidence interval is (0.893, 0.928).
+
+Most coefficient ratios are negative, but their distribution has long tails with extreme values in both directions. The 95% percentile confidence interval is (-5431.772, 4837.425). The ratio becomes unstable when the precipitation coefficient is close to zero. A pseudo-log scale is used in the ratio plot to display the full range of estimates.
 
 # Problem 3
